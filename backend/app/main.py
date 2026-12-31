@@ -344,7 +344,7 @@ def verify_otp(payload: OtpVerify) -> dict[str, object]:
 
 @app.get("/api/auth/me")
 def me(user: sqlite3.Row = Depends(current_user)) -> dict[str, object]:
-    return {"id": user["id"], "email": user["email"]}
+    return {"id": user["id"], "email": user["email"], "is_admin": is_admin_email(user["email"])}
 
 
 @app.post("/api/bookings")

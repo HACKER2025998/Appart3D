@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import ApartmentViewer from './components/ApartmentViewer.vue'
 import MapExperience from './components/MapExperience.vue'
 import { properties as propertySeed } from './data/properties'
-import { apiRequest, clearSession, createBooking, listBookings, payBooking, requestOtp, setSession, storedUser, verifyOtp } from './services/api'
+import { apiRequest, clearSession, createBooking, getCurrentUser, listBookings, payBooking, requestOtp, setSession, storedUser, verifyOtp } from './services/api'
 
 const locale = ref('EN')
 const accountOpen = ref(false)
@@ -283,6 +283,8 @@ onMounted(async () => {
   }
   if (currentUser.value) {
     try {
+      currentUser.value = await getCurrentUser()
+      localStorage.setItem('appart3d_session_user', JSON.stringify(currentUser.value))
       bookings.value = await listBookings()
     } catch {
       clearSession()
@@ -305,6 +307,7 @@ function handleMapSelect(home) {
         <button class="language" @click="locale = locale === 'EN' ? 'FR' : locale === 'FR' ? 'EWE' : locale === 'EWE' ? 'KAB' : 'EN'">{{ locale }} <span>⌄</span></button>
         <button v-if="currentUser" class="quiet-button account-email" @click="loadBookings">{{ currentUser.email }}</button>
         <button v-else class="quiet-button" @click="openAuth">{{ t.signIn }}</button>
+        <button v-if="currentUser?.is_admin" class="admin-nav-button" @click="showAdmin = true; refreshAdmin()">Admin dashboard</button>
         <button v-if="currentUser" class="join-button" @click="signOut">Sign out <span>↗</span></button>
         <button v-else class="join-button" @click="openAuth">{{ t.join }} <span>↗</span></button>
         <button class="menu-toggle" @click="menuOpen = !menuOpen" aria-label="Toggle menu">☰</button>

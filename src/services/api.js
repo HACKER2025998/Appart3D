@@ -41,6 +41,7 @@ export async function apiRequest(path, options = {}) {
 
 export const requestOtp = (email) => apiRequest('/auth/request-otp', { method: 'POST', body: JSON.stringify({ email }) })
 export const verifyOtp = (email, code) => apiRequest('/auth/verify-otp', { method: 'POST', body: JSON.stringify({ email, code }) })
+export const getCurrentUser = () => apiRequest('/auth/me')
 export const createBooking = (booking) => apiRequest('/bookings', { method: 'POST', body: JSON.stringify(booking) })
 export const payBooking = (bookingId, method) => apiRequest('/payments/mock', { method: 'POST', body: JSON.stringify({ booking_id: bookingId, method }) })
 export const listBookings = () => apiRequest('/bookings/me')
