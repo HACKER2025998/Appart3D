@@ -1,119 +1,158 @@
 # Appart3D
 
-Appart3D est une vitrine web responsive pour une entreprise qui met des appartements et des villas en location. Le projet commence par une expérience frontend utilisable : découverte des logements, recherche visuelle, favoris, aperçu de visite 3D, connexion de démonstration et aperçu du panneau d’administration.
+Application de location d’appartements et de villas avec catalogue public, carte interactive, visite 3D, comptes protégés par code e-mail, réservation, paiement simulé et espace d’administration.
 
-## État du projet
+## Démarrage rapide
 
-Cette première version est une maquette frontend. Les logements, les disponibilités, les prix, les avis et les indicateurs d’administration viennent de données locales de démonstration. Aucun compte n’est créé, aucun paiement n’est traité et aucune réservation n’est enregistrée. Le bouton de visite ouvre un aperçu immersif illustratif, pas encore un vrai modèle 3D navigable. L’assistant en bas à droite est une entrée visuelle sans intelligence conversationnelle.
+Docker Desktop (Windows) ou Docker Engine avec Compose v2 (Linux/macOS) doit être installé et démarré. Clone le dépôt, puis lance le script correspondant au système.
 
-L’anglais est la langue par défaut. Le sélecteur montre également le français, l’éwé et le kabiyè comme première base de traduction. Les textes kabiyè et éwé sont une maquette à faire relire par des locuteurs avant publication. Les autres langues pourront être ajoutées sans modifier les écrans : les libellés sont regroupés dans `src/App.vue`.
-
-## Démarrer avec Docker
-
-Prérequis : Docker Engine et le plugin Docker Compose.
+### Linux / macOS
 
 ```bash
-cd ~/repogit/Appart3D
-docker compose up --build
+git clone https://github.com/HACKER2025998/Appart3D.git
+cd Appart3D
+chmod +x start.sh
+./start.sh
 ```
 
-Ouvrir ensuite [http://localhost:5173](http://localhost:5173). Le montage du dossier source permet à Vite de recharger la page lors des changements de fichiers. Pour arrêter le service, utiliser `Ctrl+C`, puis `docker compose down`.
+### Windows PowerShell
 
-## Démarrer sans Docker
+```powershell
+git clone https://github.com/HACKER2025998/Appart3D.git
+cd Appart3D
+powershell -ExecutionPolicy Bypass -File .\start.ps1
+```
 
-Prérequis : Node.js 22 ou une version compatible avec Vite.
+Au premier lancement, le script crée `.env`, construit les deux images et démarre l’API puis le frontend. Il attend leurs réponses et ouvre l’application dans le navigateur.
+
+- Application : [http://localhost:5173](http://localhost:5173)
+- Documentation interactive de l’API : [http://localhost:8000/docs](http://localhost:8000/docs)
+- État de l’API : [http://localhost:8000/api/health](http://localhost:8000/api/health)
+
+Les données SQLite sont gardées dans un volume Docker nommé `appart3d_data`, y compris après redémarrage des conteneurs. Pour arrêter l’application :
 
 ```bash
-cd ~/repogit/Appart3D
-npm install
-npm run dev
+docker compose down
 ```
 
-Vite affiche l’adresse locale à ouvrir. `npm run build` produit les fichiers statiques de production dans `dist/`.
+Pour supprimer aussi la base locale :
 
-## Arborescence expliquée
+```bash
+docker compose down --volumes
+```
+
+## OTP e-mail
+
+L’OTP est réellement généré, stocké sous forme de hash, limité dans le temps et vérifié par l’API. Les codes expirent après 10 minutes et cinq erreurs bloquent le code. Les demandes sont espacées d’au moins 30 secondes.
+
+Le dépôt ne peut pas envoyer de mail sans identifiants SMTP. Pour travailler immédiatement, le profil Docker local affiche le code de développement dans la fenêtre de connexion et dans les journaux de l’API. Pour recevoir le code par e-mail, complète le fichier `.env` créé par le script :
+
+```dotenv
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USER=ton-compte-smtp
+SMTP_PASSWORD=ton-mot-de-passe-smtp
+SMTP_FROM=adresse-expediteur-verifiee@example.com
+SMTP_USE_SSL=false
+ADMIN_EMAILS=assihjoana@gmail.com
+OTP_HASH_SECRET=une-longue-valeur-secrete-aleatoire
+```
+
+Redémarre ensuite les services avec `docker compose up -d --build`. Pour un fournisseur SMTP qui impose SSL direct, utilise son port SSL et `SMTP_USE_SSL=true`. L’adresse `assihjoana@gmail.com` est autorisée à ouvrir l’administration, mais ce n’est pas un identifiant SMTP. Les identifiants ne doivent jamais être ajoutés à Git. En production, désactive le mode local, protège les secrets et configure HTTPS.
+
+## Fonctionnalités livrées
+
+- **Accueil et catalogue** : design responsive anglais par défaut, fiches, filtre de type, prix, avis, favoris conservés dans le navigateur et détails d’un logement.
+- **Langues** : anglais, français, éwé et kabiyè dans le sélecteur. Les libellés éwé/kabiyè sont une première base et doivent être relus par des locuteurs avant diffusion.
+- **Carte connectée** : tuiles OpenStreetMap, marqueurs de prix liés aux annonces, zoom et bouton de géolocalisation avec demande de permission du navigateur. Les coordonnées des logements de démonstration sont autour de Bali. Un service de géocodage/adresses et une politique de localisation restent à choisir.
+- **Visite 3D** : scène interactive Three.js générée dans le navigateur, avec plan en coupe, salon, chambre, cuisine et salle de bain. Glisser pour tourner, molette/pincement pour zoomer et boutons pour aller dans une pièce. Ce modèle démontre l’expérience et ne représente pas le plan mesuré d’un logement réel. Il peut être remplacé par des scans ou modèles 3D validés.
+- **Comptes** : inscription et connexion par OTP e-mail, session locale conservée dans le navigateur et déconnexion.
+- **Réservations** : choix des dates et voyageurs, contrôle de chevauchement des séjours confirmés, calcul du total et conservation en base SQLite. Une réservation en attente de paiement libère son créneau après 30 minutes.
+- **Paiement** : parcours de checkout avec choix de méthode de démonstration, puis réservation confirmée et référence fictive. Aucun numéro de carte n’est collecté, aucun prestataire n’est appelé et aucun argent n’est débité.
+- **Administration** : accès pour les adresses `ADMIN_EMAILS`, création d’annonces, changement de prix et publication/masquage. Les réservations du compte s’affichent depuis la fenêtre « My bookings ».
+- **Assistant** : fenêtre frontend de démonstration seulement. Les réponses automatiques et la voix ne sont pas branchées.
+
+## Structure du dépôt
 
 ```text
 Appart3D/
-├── .dockerignore          Fichiers exclus de l’image Docker
-├── .gitignore             Dépendances, build et secrets locaux exclus de Git
-├── Dockerfile             Image de développement Node/Vite
-├── compose.yaml           Service web, port local et rechargement à chaud
-├── index.html             Document HTML, métadonnées, polices et point de montage Vue
-├── package.json           Dépendances et commandes npm
-├── vite.config.js         Branchement du plugin Vue dans Vite
+├── .env.example              Noms des réglages locaux SMTP, OTP et administrateur
+├── compose.yaml              Services API, frontend, ports et volume SQLite
+├── Dockerfile                Image de développement Vue/Vite
+├── start.sh                  Initialisation et démarrage Linux/macOS
+├── start.ps1                 Initialisation et démarrage Windows PowerShell
+├── index.html                Entrée HTML, méta-données et polices
+├── package.json              Dépendances Vue, Vite, Leaflet et Three.js
+├── vite.config.js            Plugin Vue et proxy /api vers FastAPI
+├── backend/
+│   ├── Dockerfile             Image Python de l’API
+│   ├── requirements.txt       FastAPI et Uvicorn
+│   └── app/main.py            OTP, sessions, annonces, réservations et paiements fictifs
 └── src/
-    ├── App.vue             Écran principal, état local et interactions de la maquette
-    ├── main.js             Création de l’application Vue et chargement du style global
-    ├── data/
-    │   └── properties.js   Jeu de logements de démonstration
-    └── styles/
-        └── main.css        Palette, mise en page, composants et adaptations responsive
+    ├── App.vue                Écran public et parcours d’authentification/réservation
+    ├── main.js                Montage de Vue et chargement des styles
+    ├── components/
+    │   ├── ApartmentViewer.vue Scène 3D Three.js et navigation des pièces
+    │   └── MapExperience.vue   Carte Leaflet, OpenStreetMap et géolocalisation
+    ├── data/properties.js     Annonces de secours affichées si l’API est indisponible
+    ├── services/api.js        Appels HTTP, session et fonctions frontend de l’API
+    └── styles/main.css        Palette, composants, modales et adaptation responsive
 ```
 
-## Comment les fichiers se parlent
+## Comment l’application fonctionne
 
-1. Le navigateur ouvre `index.html`. La balise `#app` reçoit l’interface.
-2. `src/main.js` crée l’application Vue avec `App.vue` et charge `src/styles/main.css`.
-3. `App.vue` importe `properties` depuis `src/data/properties.js`. Ces données alimentent les cartes, les filtres et la fenêtre de visite.
-4. Les interactions de démonstration restent dans l’état Vue local : `selectedType` filtre la collection, `saved` garde les favoris pendant la session, `locale` change les libellés et les booléens ouvrent ou ferment les fenêtres.
-5. `main.css` porte les styles partagés et les règles responsive. Les points de rupture réorganisent navigation, recherche, cartes et fenêtres pour tablette et mobile.
-6. Docker lance le serveur Vite dans le conteneur et publie son port `5173` sur le même port de la machine.
+1. `start.sh` ou `start.ps1` vérifie Docker et Compose, crée `.env` depuis `.env.example` si besoin, exécute `docker compose up --build -d`, attend que l’API et le frontend répondent, puis ouvre `http://localhost:5173`.
+2. Compose démarre `api` et `web`. `web` publie Vite sur le port `5173`. Vite transmet les requêtes `/api` à `api:8000` dans le réseau Docker.
+3. FastAPI crée les tables SQLite au démarrage. Le catalogue initial est inséré une fois. Les comptes, OTP, sessions, annonces, réservations et reçus de paiement simulés sont gardés dans le volume `appart3d_data`.
+4. `src/main.js` monte `App.vue`. L’écran charge les annonces depuis `GET /api/properties`, avec `src/data/properties.js` en secours.
+5. `src/services/api.js` centralise les requêtes et ajoute le jeton de session aux appels privés. Le jeton brut reste dans `localStorage`; la base ne garde que son hash.
+6. `App.vue` orchestre catalogue, langue, fenêtres, OTP, détails, réservation, paiement simulé et opérations admin.
+7. `MapExperience.vue` dessine les annonces avec Leaflet. `ApartmentViewer.vue` construit le mobilier et les murs en primitives Three.js, sans modèle distant obligatoire.
 
-## Écrans et composants de la maquette
+## API locale
 
-- L’en-tête donne accès aux séjours, à la visite 3D, au changement de langue, à la connexion et à l’inscription.
-- Le grand visuel d’accueil présente la marque et dirige vers la collection.
-- La recherche expose destination, dates et voyageurs. Ces champs sont visuels pour le moment.
-- La collection présente les logements, leurs caractéristiques, prix par nuit, note, favoris et catégorie.
-- « Explore in 3D » ouvre une scène de visite illustrative avec nom, emplacement et pièces annoncées. Un futur viewer pourra remplacer cette scène.
-- La fenêtre de compte propose une adresse e-mail et des boutons Google/Facebook de démonstration. Les fournisseurs ne sont pas connectés.
-- Le panneau « Admin preview » montre des indicateurs et des raccourcis visuels. Les données ne sont pas celles d’une entreprise réelle.
-- Le bouton assistant ouvre actuellement la fenêtre de compte. Il sera remplacé plus tard par l’assistant texte puis vocal.
+| Méthode | Route | Accès | Rôle |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | Public | Vérifie que l’API répond |
+| `GET` | `/api/properties` | Public | Liste les annonces publiées, avec filtre optionnel disponibilité/dates/voyageurs |
+| `POST` | `/api/auth/request-otp` | Public | Génère puis envoie ou affiche un code local |
+| `POST` | `/api/auth/verify-otp` | Public | Vérifie un code et ouvre une session |
+| `GET` | `/api/auth/me` | Session | Retourne l’utilisateur |
+| `POST` | `/api/bookings` | Session | Vérifie les dates et crée une réservation en attente |
+| `GET` | `/api/bookings/me` | Session | Liste les réservations du compte |
+| `POST` | `/api/payments/mock` | Session | Simule le paiement et confirme la réservation |
+| `GET` | `/api/admin/properties` | Admin | Liste toutes les annonces |
+| `POST` | `/api/admin/properties` | Admin | Ajoute une annonce |
+| `PATCH` | `/api/admin/properties/{id}` | Admin | Change le prix ou la visibilité |
+| `GET` | `/api/admin/users` | Admin | Liste les comptes et leur nombre de réservations |
+| `PATCH` | `/api/admin/users/{id}` | Admin | Active ou désactive un compte client |
+| `GET` | `/api/admin/bookings` | Admin | Liste toutes les réservations et clients |
+| `PATCH` | `/api/admin/bookings/{id}` | Admin | Annule une réservation |
 
-## Choix techniques
+## Développement sans conteneurs
 
-Vue 3 et Vite donnent une base frontend légère et rapide à modifier. Docker fournit un environnement de travail reproductible. Les photos de la maquette sont chargées depuis Unsplash ; une connexion Internet est donc nécessaire pour les afficher. Pour la mise en production, il faudra héberger des images autorisées dans le projet ou dans un stockage média dédié.
+Le mode conseillé reste Docker pour obtenir le proxy API correctement configuré. Pour le frontend seul, utiliser Node compatible avec Vite, puis `npm install` et `npm run dev`. Pour lancer l’API directement, créer un environnement Python dans `backend`, installer `requirements.txt`, puis exécuter `uvicorn app.main:app --reload --port 8000` depuis le dossier `backend`.
 
-Le besoin cite Django et FastAPI. Ils ne sont pas ajoutés dans cette première tranche, car aucun backend n’est demandé à ce stade. Avant de créer les deux services, il faudra définir leur responsabilité : par exemple Django pour les comptes, l’administration et le cœur métier, FastAPI pour un service spécialisé (recherche, disponibilité ou assistant). Éviter de dupliquer la même logique métier dans les deux applications. La base de données, le fournisseur de paiement, l’OTP e-mail, les cartes, le stockage des modèles 3D et la sécurité seront décidés dans les branches backend dédiées.
+## Décisions et étapes suivantes
 
-## Git et branches
+- Vue 3/Vite porte l’interface. FastAPI porte les premières routes afin de garder le frontend accessible et d’avoir un service API simple à lancer.
+- SQLite permet une installation locale sans service de base externe. Si l’application est publiée ou utilisée simultanément par beaucoup de clients, migrer vers PostgreSQL et exécuter des migrations versionnées.
+- Django n’est pas ajouté en parallèle à FastAPI : les deux frameworks ne doivent pas posséder la même logique. On pourra décider plus tard si Django remplace certaines responsabilités ou si FastAPI reste le backend unique.
+- Brancher un fournisseur de paiement seulement après choix du prestataire et du pays d’exploitation. Le checkout actuel n’est jamais une transaction réelle.
+- Ajouter de vrais plans/scans 3D par logement, photos autorisées, calendriers de maintenance, remboursements, reçus, rôles admin détaillés, journal d’audit, gestion des clients et traductions relues.
+- Héberger les images plutôt que dépendre d’Unsplash à l’exécution. Les photos visibles sont des images distantes de démonstration.
+- La carte transmet une demande de localisation au navigateur uniquement après clic. OpenStreetMap sert les tuiles ; le geocoding et les adresses exactes ne sont pas stockés.
 
-Le dépôt distant configuré est `https://github.com/HACKER2025998/Appart3D.git`. `main` représente la version livrable. `develop` rassemble le développement courant. Les branches de fonctionnalité partent de `develop`, puis sont fusionnées vers `develop` après revue. Une version validée de `develop` pourra ensuite être fusionnée dans `main`.
+## Branches Git
 
-Branches prévues :
+`main` porte les versions livrables, `develop` intègre les travaux, et les branches de fonctionnalité partent de `develop`. Les branches préparées localement sont listées ici :
 
-| Branche | Sujet |
-| --- | --- |
-| `develop` | Intégration des fonctionnalités en cours |
-| `feature/frontend-marketplace` | Accueil, recherche et catalogue responsive |
-| `feature/immersive-3d-preview` | Viewer 3D interactif et médias de visite |
-| `feature/admin-console` | Gestion des biens, clients, réservations et disponibilités |
-| `feature/i18n-foundation` | Traductions maintenables, dont éwé et kabiyè relus |
-| `feature/auth-otp` | Comptes, connexion et validation e-mail OTP |
-| `feature/booking-payments` | Réservation, calendrier et paiement |
+- `feature/frontend-marketplace` : accueil et catalogue responsive.
+- `feature/immersive-3d-preview` : visite 3D.
+- `feature/admin-console` : catalogue et gestion admin.
+- `feature/i18n-foundation` : langues.
+- `feature/auth-otp` : OTP et comptes.
+- `feature/booking-payments` : réservations et checkout simulé.
+- `feature/map-and-assistant-preview` : carte et fenêtre assistant.
 
-Créer une branche de travail depuis `develop` avec :
-
-```bash
-git switch develop
-git pull
-git switch -c feature/nom-du-sujet
-```
-
-Après une fonctionnalité, publier sa branche et ouvrir une pull request vers `develop` :
-
-```bash
-git push -u origin feature/nom-du-sujet
-```
-
-## Suite du développement
-
-1. Faire valider la direction visuelle et compléter les traductions par des locuteurs.
-2. Définir les entités métier : logement, pièce, média, disponibilité, tarif, utilisateur, réservation et paiement.
-3. Choisir une source de vérité pour les disponibilités et un prestataire de paiement adapté aux pays servis.
-4. Ajouter les services backend, migrations, OTP, rôles client/administrateur et configuration par variables d’environnement.
-5. Remplacer les données locales par des appels API et brancher le viewer sur des modèles/photos 360° autorisés.
-6. Connecter cartes et localisation après choix du fournisseur et des règles de confidentialité.
-
-Ne jamais ajouter de clé SMTP, Firebase, paiement ou autre secret au dépôt. Les secrets locaux iront dans un fichier `.env` ignoré par Git ; un fichier `.env.example` documentera uniquement les noms attendus.
+Créer puis publier une nouvelle branche de travail avec `git switch develop`, `git pull`, `git switch -c feature/nom-du-sujet` puis `git push -u origin feature/nom-du-sujet`. Fusionner les fonctionnalités vers `develop`, puis promouvoir une version validée vers `main`.
