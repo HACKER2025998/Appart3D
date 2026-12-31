@@ -3,4 +3,6 @@ dist
 .git
 .env
 .env.*
-!.env.example
+studio
+backend
+backoffice

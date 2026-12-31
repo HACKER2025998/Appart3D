@@ -1,158 +1,200 @@
-# Appart3D
+# Appart 3D
 
-Application de location d’appartements et de villas avec catalogue public, carte interactive, visite 3D, comptes protégés par code e-mail, réservation, paiement simulé et espace d’administration.
+Site de location d'appartements, lofts et villas que l'on **visite en 3D avant de réserver**, comme dans un jeu vidéo : on marche dans le séjour, la cuisine, les chambres et la salle de bain, de jour ou en soirée. Location à la nuit ou au mois.
 
-## Démarrage rapide
+![Accueil](docs/accueil.webp)
 
-Docker Desktop (Windows) ou Docker Engine avec Compose v2 (Linux/macOS) doit être installé et démarré. Clone le dépôt, puis lance le script correspondant au système.
+| Visite 3D | Recherche et carte |
+|---|---|
+| ![Visite 3D](docs/visite.webp) | ![Recherche](docs/recherche.webp) |
 
-### Linux / macOS
+## Lancer le projet
+
+Il faut seulement [Docker](https://docs.docker.com/get-docker/) (Docker Desktop sous Windows et macOS) et Git.
 
 ```bash
 git clone https://github.com/HACKER2025998/Appart3D.git
 cd Appart3D
-chmod +x start.sh
 ./start.sh
 ```
 
-### Windows PowerShell
+Sous Windows, double-cliquez sur `start.bat`, ou lancez `powershell -ExecutionPolicy Bypass -File start.ps1`.
 
-```powershell
-git clone https://github.com/HACKER2025998/Appart3D.git
-cd Appart3D
-powershell -ExecutionPolicy Bypass -File .\start.ps1
+Le script vérifie Docker, crée le fichier `.env`, construit et démarre tout, attend que chaque service réponde, puis ouvre le site.
+
+| Adresse | Contenu |
+|---|---|
+| http://localhost:5173 | Le site (aussi depuis un téléphone sur le même Wi-Fi : `http://IP-du-PC:5173`) |
+| http://localhost:8000/docs | Documentation interactive de l'API |
+| http://localhost:8001 | Back-office Django, ouvert depuis le bouton en bas du menu Administration |
+
+Autres commandes : `./start.sh stop` (arrêter, sans perdre les données), `./start.sh logs` (journaux), `./start.sh test` (tests de l'API). Sous Windows : `start.bat stop`, etc.
+
+### Premier test, en deux minutes
+
+1. Cliquez sur **Register** et créez un compte.
+2. Sans SMTP configuré, le code à 6 chiffres **s'affiche à l'écran** : cliquez dessus. Avec SMTP, il arrive par e-mail.
+3. Sur un poste neuf, **le premier compte créé est administrateur** : le menu **Admin** apparaît.
+4. Ouvrez un logement, lancez la visite 3D, choisissez des dates, payez (paiement simulé), puis regardez **My stays**.
+
+### Réglages (`.env`)
+
+Le fichier est créé au premier lancement et n'est jamais envoyé sur GitHub. Après une modification, relancez `./start.sh`.
+
+| Variable | Rôle |
+|---|---|
+| `ADMIN_EMAILS` | Adresses administratrices, séparées par des virgules. Si elle est remplie, la règle du « premier compte » ne s'applique plus. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_USE_SSL` | Envoi des codes. Avec Gmail, utilisez un « mot de passe d'application ». `SMTP_HOST` vide : mode test. |
+| `OTP_HASH_SECRET` | Clé qui protège les codes en base. Générée par le script. |
+
+## Ce que fait le site
+
+- **Comptes** : inscription, puis à **chaque** connexion mot de passe **et** code reçu par e-mail. Mot de passe oublié, appareils connectés, suppression du compte.
+- **Recherche** : ville, type, dates, prix, chambres, salles de bain, voyageurs. Grille et carte liées, tri par distance.
+- **Localisation** : la ville est estimée d'après le fuseau horaire ; la position exacte n'est lue que si l'on touche le bouton « Autour de moi », et elle reste dans le navigateur.
+- **Visite 3D** : marche au clavier, à la souris, au doigt ou au joystick, plan, vue maquette, passage jour/soir.
+- **Réservation** : calendrier, tarif mensuel dès 28 nuits, dates gardées 30 minutes, annulation, avis après le séjour, notifications.
+- **Administration** : revenus, logements (fiche, photos, visibilité, jours bloqués), réservations, clients et droits, messages.
+- **Assistant** : répond par écrit ou à la voix. Il tourne dans le navigateur, sans IA ni serveur, pour l'instant.
+- **Langues** : anglais (par défaut), français, espagnol, portugais, allemand, arabe (de droite à gauche), chinois. Ewe et kabiyè sont **partiels**, voir [Limites](#limites-connues).
+
+## Comment les morceaux se parlent
+
+```
+Navigateur ── http://localhost:5173 ──► web (nginx)
+   │                                     ├─ fichiers du site (Vue compilé), modèles 3D, images
+   │                                     └─ /api et /media ──► api (FastAPI, port 8000) ──► SMTP
+   │                                                              │
+   │                                                     volume Docker « appart3d_data »
+   │                                                      appart3d_v2.sqlite3 + photos
+   │                                                              │
+   └── http://localhost:8001 ──► backoffice (Django) ─────────────┘
+
+studio/ (Blender) ──► public/homes/  : produit une fois, livré avec le dépôt
 ```
 
-Au premier lancement, le script crée `.env`, construit les deux images et démarre l’API puis le frontend. Il attend leurs réponses et ouvre l’application dans le navigateur.
+1. Le navigateur charge le site depuis **nginx**, qui relaie `/api` vers FastAPI : une seule adresse, donc pas de réglage CORS.
+2. **FastAPI** possède la base et toutes les règles : prix, disponibilité, droits. Le navigateur n'envoie jamais de prix.
+3. **Django** lit la même base pour la consultation avancée. Son schéma reste géré par FastAPI ; Django garde ses propres sessions dans un autre fichier.
+4. La **visite 3D** ne passe pas par l'API : le navigateur lit directement `public/homes/<logement>/`.
 
-- Application : [http://localhost:5173](http://localhost:5173)
-- Documentation interactive de l’API : [http://localhost:8000/docs](http://localhost:8000/docs)
-- État de l’API : [http://localhost:8000/api/health](http://localhost:8000/api/health)
+### Une connexion, pas à pas
 
-Les données SQLite sont gardées dans un volume Docker nommé `appart3d_data`, y compris après redémarrage des conteneurs. Pour arrêter l’application :
+1. `POST /api/auth/login` vérifie le mot de passe (scrypt) et bloque après 8 échecs en 15 minutes. La réponse contient un *défi*, jamais une session.
+2. Un code est envoyé. La base n'en garde qu'une empreinte ; il expire après 10 minutes ou 5 erreurs.
+3. `POST /api/auth/verify` échange le défi et le code contre un jeton de 14 jours, lui aussi stocké sous forme d'empreinte.
+4. Le navigateur joint ce jeton à chaque appel (`src/lib/api.js`).
+
+### Une réservation, pas à pas
+
+1. `GET /api/homes/{logement}/quote` calcule le prix.
+2. `POST /api/bookings` ouvre une transaction exclusive, revérifie les dates, puis les garde 30 minutes. Deux clients simultanés ne peuvent donc pas obtenir la même nuit.
+3. `POST /api/bookings/{id}/pay` confirme, enregistre un paiement **simulé** et prévient le client.
+
+### Le passage vers Django
+
+Le bouton du menu Administration demande un ticket à FastAPI (`POST /api/admin/ticket`). Django le consomme une seule fois et ouvre une session d'une heure. Il n'y a donc pas de second mot de passe.
+
+## Les fichiers, dans l'ordre de création
+
+Le projet a démarré par une première maquette, encore visible dans l'historique Git. La version 2 a été réécrite dans cet ordre, qui est aussi le meilleur ordre de lecture.
+
+### 1. `studio/` : fabriquer les logements
+
+Des scripts Python exécutés par Blender. **Inutile pour lancer le site** : les résultats sont dans `public/`.
+
+| Fichier | Contenu |
+|---|---|
+| `fetch_assets.py` | Télécharge meubles, matières et ciels libres (Poly Haven, CC0). |
+| `kit.py` | Boîte à outils : murs, portes, vitrages, cuisine, sanitaires, rideaux, lampes, matières. |
+| `plans.py` | Trois plans (loft, résidence, villa), quatre styles, et `HOMES`, la liste des huit logements. |
+| `build.py` | Pour un logement : photos, lumière précalculée jour/soir, modèle `home.glb`, `tour.json`. |
+| `scenes.py` | Les images de l'accueil et de la page de connexion. |
+| `skies.sh` | Convertit les ciels pour le navigateur. |
+
+### 2. `backend/` : l'API
+
+| Fichier | Contenu |
+|---|---|
+| `app/config.py` | Réglages lus dans l'environnement et constantes (durées, frais, seuil mensuel). |
+| `app/db.py` | Tables SQLite, connexion, transactions, chargement initial. |
+| `app/seed.json` | Les huit logements de départ. |
+| `app/security.py` | Mots de passe, empreintes, sessions, droits. |
+| `app/mailer.py` | Envoi des e-mails, ou affichage du code en mode test. |
+| `app/auth.py` | Inscription, connexion, code, mot de passe, profil, appareils. |
+| `app/catalog.py` | Logements, disponibilité, prix, favoris, messages. |
+| `app/bookings.py` | Réservation, paiement simulé, annulation, avis, notifications. |
+| `app/admin.py` | Tout ce que fait l'administration. |
+| `app/main.py` | Assemble les routes. |
+| `tests/test_api.py` | Parcours complets : connexion, dates concurrentes, droits. |
+
+### 3. `backoffice/` : Django
+
+`office/settings.py` (deux bases), `models.py` (tables de l'API, sans migration), `admin.py` (écrans), `urls.py` (entrée par ticket).
+
+### 4. `src/` : le site
+
+| Fichier | Contenu |
+|---|---|
+| `main.js`, `router.js`, `App.vue` | Démarrage, adresses des pages et accès, cadre commun. |
+| `lib/api.js` | Appels à l'API et jeton. |
+| `lib/store.js` | État partagé : compte, favoris, devise, position, messages. |
+| `lib/i18n.js`, `locales/*.json` | Traductions. |
+| `lib/format.js`, `lib/reveal.js` | Prix et dates ; apparition au défilement. |
+| `styles/base.css` | Couleurs, boutons, champs. |
+| `components/` | Éléments réutilisés : logo, calendrier, carte géographique, assistant, en-tête... |
+| `tour/grid.js` | Où l'on peut marcher : obstacles et recherche de chemin. |
+| `tour/engine.js` | Moteur de visite : lumière, reflets, miroirs, déplacements. |
+| `views/` | Une page par fichier : `Landing`, `Auth`, `Search`, `HomePage`, `Tour`, `Checkout`, `Trips`, `Saved`, `Settings`, `Admin`. |
+
+### 5. À la racine
+
+`Dockerfile` et `nginx.conf` (site), `compose.yaml` (les trois services), `compose.dev.yaml` (rechargement à chaud), `start.sh`, `start.ps1`, `start.bat`, `.env.example`.
+
+## Pourquoi la 3D paraît réelle
+
+Calculer une vraie lumière en direct est trop lourd pour un téléphone. Blender la calcule donc **à l'avance**, avec les rebonds sur les murs, et l'enregistre dans des images appelées *lightmaps* : une pour le jour, une pour le soir. Le navigateur les applique, fait le fondu entre les deux, et n'ajoute que ce qui dépend du point de vue : reflets, vitres, miroirs, eau.
+
+Les photos des fiches viennent du même modèle. La résolution baisse d'elle-même si l'appareil ralentit.
+
+Pour refaire un logement (Blender 4.5, ImageMagick 7, plusieurs Go d'espace, environ 10 minutes par logement) :
 
 ```bash
-docker compose down
+python3 studio/fetch_assets.py
+blender -b -P studio/build.py -- sika-loft all     # ou : test (brouillon), photos, bake
 ```
 
-Pour supprimer aussi la base locale :
+## Travailler sur le code
 
 ```bash
-docker compose down --volumes
+docker compose -f compose.yaml -f compose.dev.yaml up --build    # rechargement à chaud
 ```
 
-## OTP e-mail
+- **Ajouter un logement** : menu Admin, « Add a home ». Il peut reprendre une visite 3D existante ou n'avoir que des photos.
+- **Ajouter une langue** : copiez `src/locales/en.json`, traduisez, ajoutez le code dans `LANGS` (`src/lib/i18n.js`). Une clé manquante s'affiche en anglais.
+- **Repartir de zéro** : `docker compose down -v` efface **tous** les comptes et réservations.
 
-L’OTP est réellement généré, stocké sous forme de hash, limité dans le temps et vérifié par l’API. Les codes expirent après 10 minutes et cinq erreurs bloquent le code. Les demandes sont espacées d’au moins 30 secondes.
+Branches : `main` (version testée), `develop` (intégration), `feature/...` (une par sujet, fusionnée dans `develop`).
 
-Le dépôt ne peut pas envoyer de mail sans identifiants SMTP. Pour travailler immédiatement, le profil Docker local affiche le code de développement dans la fenêtre de connexion et dans les journaux de l’API. Pour recevoir le code par e-mail, complète le fichier `.env` créé par le script :
+## En cas de problème
 
-```dotenv
-SMTP_HOST=smtp.example.com
-SMTP_PORT=587
-SMTP_USER=ton-compte-smtp
-SMTP_PASSWORD=ton-mot-de-passe-smtp
-SMTP_FROM=adresse-expediteur-verifiee@example.com
-SMTP_USE_SSL=false
-ADMIN_EMAILS=assihjoana@gmail.com
-OTP_HASH_SECRET=une-longue-valeur-secrete-aleatoire
-```
+| Symptôme | Solution |
+|---|---|
+| « Docker ne répond pas » | Ouvrez Docker Desktop. Sous Linux : `sudo systemctl start docker`. |
+| Port déjà pris | Arrêtez l'autre programme, ou changez le premier nombre du port dans `compose.yaml`. |
+| Le code n'arrive pas | Regardez les indésirables, puis `./start.sh logs`. Vérifiez `SMTP_*`. |
+| Le menu Admin n'apparaît pas | Ajoutez votre adresse à `ADMIN_EMAILS`, relancez, reconnectez-vous. |
+| La 3D ne s'affiche pas | Activez l'accélération matérielle du navigateur. |
+| Micro ou position refusés sur téléphone | Les navigateurs les réservent à HTTPS et à `localhost`. |
 
-Redémarre ensuite les services avec `docker compose up -d --build`. Pour un fournisseur SMTP qui impose SSL direct, utilise son port SSL et `SMTP_USE_SSL=true`. L’adresse `assihjoana@gmail.com` est autorisée à ouvrir l’administration, mais ce n’est pas un identifiant SMTP. Les identifiants ne doivent jamais être ajoutés à Git. En production, désactive le mode local, protège les secrets et configure HTTPS.
+## Limites connues
 
-## Fonctionnalités livrées
+- **Aucun vrai paiement** : la page est une simulation, les champs de carte ne sont ni modifiables ni envoyés.
+- Les logements sont **fictifs**. Les taux de change sont indicatifs ; les prix sont fixés en dollars.
+- **Ewe et kabiyè** : quelques textes seulement, à faire relire par des locuteurs. Le reste s'affiche en français.
+- L'assistant reconnaît des mots-clés. La dictée dépend du navigateur (Chrome, Edge, Safari).
+- La configuration vise un usage **local**. Avant une mise en ligne : HTTPS, `APP_ENV=production`, SMTP réel, sauvegardes de la base.
 
-- **Accueil et catalogue** : design responsive anglais par défaut, fiches, filtre de type, prix, avis, favoris conservés dans le navigateur et détails d’un logement.
-- **Langues** : anglais, français, éwé et kabiyè dans le sélecteur. Les libellés éwé/kabiyè sont une première base et doivent être relus par des locuteurs avant diffusion.
-- **Carte connectée** : tuiles OpenStreetMap, marqueurs de prix liés aux annonces, zoom et bouton de géolocalisation avec demande de permission du navigateur. Les coordonnées des logements de démonstration sont autour de Bali. Un service de géocodage/adresses et une politique de localisation restent à choisir.
-- **Visite 3D** : scène interactive Three.js générée dans le navigateur, avec plan en coupe, salon, chambre, cuisine et salle de bain. Glisser pour tourner, molette/pincement pour zoomer et boutons pour aller dans une pièce. Ce modèle démontre l’expérience et ne représente pas le plan mesuré d’un logement réel. Il peut être remplacé par des scans ou modèles 3D validés.
-- **Comptes** : inscription et connexion par OTP e-mail, session locale conservée dans le navigateur et déconnexion.
-- **Réservations** : choix des dates et voyageurs, contrôle de chevauchement des séjours confirmés, calcul du total et conservation en base SQLite. Une réservation en attente de paiement libère son créneau après 30 minutes.
-- **Paiement** : parcours de checkout avec choix de méthode de démonstration, puis réservation confirmée et référence fictive. Aucun numéro de carte n’est collecté, aucun prestataire n’est appelé et aucun argent n’est débité.
-- **Administration** : accès pour les adresses `ADMIN_EMAILS`, création d’annonces, changement de prix et publication/masquage. Les réservations du compte s’affichent depuis la fenêtre « My bookings ».
-- **Assistant** : fenêtre frontend de démonstration seulement. Les réponses automatiques et la voix ne sont pas branchées.
+## Crédits
 
-## Structure du dépôt
-
-```text
-Appart3D/
-├── .env.example              Noms des réglages locaux SMTP, OTP et administrateur
-├── compose.yaml              Services API, frontend, ports et volume SQLite
-├── Dockerfile                Image de développement Vue/Vite
-├── start.sh                  Initialisation et démarrage Linux/macOS
-├── start.ps1                 Initialisation et démarrage Windows PowerShell
-├── index.html                Entrée HTML, méta-données et polices
-├── package.json              Dépendances Vue, Vite, Leaflet et Three.js
-├── vite.config.js            Plugin Vue et proxy /api vers FastAPI
-├── backend/
-│   ├── Dockerfile             Image Python de l’API
-│   ├── requirements.txt       FastAPI et Uvicorn
-│   └── app/main.py            OTP, sessions, annonces, réservations et paiements fictifs
-└── src/
-    ├── App.vue                Écran public et parcours d’authentification/réservation
-    ├── main.js                Montage de Vue et chargement des styles
-    ├── components/
-    │   ├── ApartmentViewer.vue Scène 3D Three.js et navigation des pièces
-    │   └── MapExperience.vue   Carte Leaflet, OpenStreetMap et géolocalisation
-    ├── data/properties.js     Annonces de secours affichées si l’API est indisponible
-    ├── services/api.js        Appels HTTP, session et fonctions frontend de l’API
-    └── styles/main.css        Palette, composants, modales et adaptation responsive
-```
-
-## Comment l’application fonctionne
-
-1. `start.sh` ou `start.ps1` vérifie Docker et Compose, crée `.env` depuis `.env.example` si besoin, exécute `docker compose up --build -d`, attend que l’API et le frontend répondent, puis ouvre `http://localhost:5173`.
-2. Compose démarre `api` et `web`. `web` publie Vite sur le port `5173`. Vite transmet les requêtes `/api` à `api:8000` dans le réseau Docker.
-3. FastAPI crée les tables SQLite au démarrage. Le catalogue initial est inséré une fois. Les comptes, OTP, sessions, annonces, réservations et reçus de paiement simulés sont gardés dans le volume `appart3d_data`.
-4. `src/main.js` monte `App.vue`. L’écran charge les annonces depuis `GET /api/properties`, avec `src/data/properties.js` en secours.
-5. `src/services/api.js` centralise les requêtes et ajoute le jeton de session aux appels privés. Le jeton brut reste dans `localStorage`; la base ne garde que son hash.
-6. `App.vue` orchestre catalogue, langue, fenêtres, OTP, détails, réservation, paiement simulé et opérations admin.
-7. `MapExperience.vue` dessine les annonces avec Leaflet. `ApartmentViewer.vue` construit le mobilier et les murs en primitives Three.js, sans modèle distant obligatoire.
-
-## API locale
-
-| Méthode | Route | Accès | Rôle |
-| --- | --- | --- | --- |
-| `GET` | `/api/health` | Public | Vérifie que l’API répond |
-| `GET` | `/api/properties` | Public | Liste les annonces publiées, avec filtre optionnel disponibilité/dates/voyageurs |
-| `POST` | `/api/auth/request-otp` | Public | Génère puis envoie ou affiche un code local |
-| `POST` | `/api/auth/verify-otp` | Public | Vérifie un code et ouvre une session |
-| `GET` | `/api/auth/me` | Session | Retourne l’utilisateur |
-| `POST` | `/api/bookings` | Session | Vérifie les dates et crée une réservation en attente |
-| `GET` | `/api/bookings/me` | Session | Liste les réservations du compte |
-| `POST` | `/api/payments/mock` | Session | Simule le paiement et confirme la réservation |
-| `GET` | `/api/admin/properties` | Admin | Liste toutes les annonces |
-| `POST` | `/api/admin/properties` | Admin | Ajoute une annonce |
-| `PATCH` | `/api/admin/properties/{id}` | Admin | Change le prix ou la visibilité |
-| `GET` | `/api/admin/users` | Admin | Liste les comptes et leur nombre de réservations |
-| `PATCH` | `/api/admin/users/{id}` | Admin | Active ou désactive un compte client |
-| `GET` | `/api/admin/bookings` | Admin | Liste toutes les réservations et clients |
-| `PATCH` | `/api/admin/bookings/{id}` | Admin | Annule une réservation |
-
-## Développement sans conteneurs
-
-Le mode conseillé reste Docker pour obtenir le proxy API correctement configuré. Pour le frontend seul, utiliser Node compatible avec Vite, puis `npm install` et `npm run dev`. Pour lancer l’API directement, créer un environnement Python dans `backend`, installer `requirements.txt`, puis exécuter `uvicorn app.main:app --reload --port 8000` depuis le dossier `backend`.
-
-## Décisions et étapes suivantes
-
-- Vue 3/Vite porte l’interface. FastAPI porte les premières routes afin de garder le frontend accessible et d’avoir un service API simple à lancer.
-- SQLite permet une installation locale sans service de base externe. Si l’application est publiée ou utilisée simultanément par beaucoup de clients, migrer vers PostgreSQL et exécuter des migrations versionnées.
-- Django n’est pas ajouté en parallèle à FastAPI : les deux frameworks ne doivent pas posséder la même logique. On pourra décider plus tard si Django remplace certaines responsabilités ou si FastAPI reste le backend unique.
-- Brancher un fournisseur de paiement seulement après choix du prestataire et du pays d’exploitation. Le checkout actuel n’est jamais une transaction réelle.
-- Ajouter de vrais plans/scans 3D par logement, photos autorisées, calendriers de maintenance, remboursements, reçus, rôles admin détaillés, journal d’audit, gestion des clients et traductions relues.
-- Héberger les images plutôt que dépendre d’Unsplash à l’exécution. Les photos visibles sont des images distantes de démonstration.
-- La carte transmet une demande de localisation au navigateur uniquement après clic. OpenStreetMap sert les tuiles ; le geocoding et les adresses exactes ne sont pas stockés.
-
-## Branches Git
-
-`main` porte les versions livrables, `develop` intègre les travaux, et les branches de fonctionnalité partent de `develop`. Les branches préparées localement sont listées ici :
-
-- `feature/frontend-marketplace` : accueil et catalogue responsive.
-- `feature/immersive-3d-preview` : visite 3D.
-- `feature/admin-console` : catalogue et gestion admin.
-- `feature/i18n-foundation` : langues.
-- `feature/auth-otp` : OTP et comptes.
-- `feature/booking-payments` : réservations et checkout simulé.
-- `feature/map-and-assistant-preview` : carte et fenêtre assistant.
-
-Créer puis publier une nouvelle branche de travail avec `git switch develop`, `git pull`, `git switch -c feature/nom-du-sujet` puis `git push -u origin feature/nom-du-sujet`. Fusionner les fonctionnalités vers `develop`, puis promouvoir une version validée vers `main`.
+Meubles, matières et ciels : [Poly Haven](https://polyhaven.com) (CC0). Cartes : © contributeurs [OpenStreetMap](https://www.openstreetmap.org/copyright) ; satellite : Esri. Police : Figtree (OFL).

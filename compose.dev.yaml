@@ -1,0 +1,10 @@
+# Développement avec rechargement à chaud :
+#   docker compose -f compose.yaml -f compose.dev.yaml up --build
+services:
+  api:
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes: ["./backend/app:/app/app"]
+  web:
+    build: { context: ., target: build }
+    command: npm run dev
+    volumes: ["./src:/app/src", "./public:/app/public", "./index.html:/app/index.html"]

@@ -1,54 +1,51 @@
-$ErrorActionPreference = 'Stop'
-$ProjectDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-Set-Location $ProjectDir
+# Lance tout Appart 3D sous Windows :  powershell -ExecutionPolicy Bypass -File start.ps1
+#   start.ps1 stop | logs | test   : arrete, affiche les journaux, lance les tests
+param([ValidateSet('start', 'stop', 'logs', 'test')][string]$Action = 'start')
+Set-Location $PSScriptRoot
+function Fail($text) { Write-Host $text -ForegroundColor Red; exit 1 }
 
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    throw 'Docker is required. Install Docker Desktop with Docker Compose, then run this script again.'
+# 1. Verifier Docker
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Fail 'Docker est introuvable. Installez Docker Desktop : https://docs.docker.com/get-docker/' }
+docker compose version *> $null
+if ($LASTEXITCODE -ne 0) { Fail 'Il manque Docker Compose v2 (inclus dans Docker Desktop).' }
+docker info *> $null
+if ($LASTEXITCODE -ne 0) { Fail 'Docker ne repond pas. Ouvrez Docker Desktop, attendez son demarrage, puis relancez.' }
+
+if ($Action -eq 'stop') { docker compose down; exit $LASTEXITCODE }
+if ($Action -eq 'logs') { docker compose logs -f --tail=100; exit }
+if ($Action -eq 'test') {
+    docker compose build -q api
+    docker compose run --rm --no-deps -v "${PWD}/backend/tests:/app/tests:ro" api sh -c "pip install -q --root-user-action=ignore httpx && python -m unittest discover -s tests"
+    exit $LASTEXITCODE
 }
 
-docker compose version | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    throw "Docker Compose v2 ('docker compose') is required."
-}
-
-docker info | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    throw 'Docker Desktop is installed but its engine is not running. Start Docker Desktop and retry.'
-}
-
+# 2. Creer .env au premier lancement, avec une cle propre a ce poste (UTF-8 sans BOM, sinon Compose lit mal la premiere ligne)
 if (-not (Test-Path '.env')) {
-    Copy-Item '.env.example' '.env'
-    Write-Host 'Created .env from .env.example. Add SMTP settings there when you want OTP emails delivered.'
+    $bytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes); $rng.Dispose()
+    $secret = -join ($bytes | ForEach-Object { $_.ToString('x2') })
+    $text = [IO.File]::ReadAllText("$PSScriptRoot\.env.example") -replace '(?m)^OTP_HASH_SECRET=.*$', "OTP_HASH_SECRET=$secret"
+    [IO.File]::WriteAllText("$PSScriptRoot\.env", $text)
+    Write-Host 'Fichier .env cree.' -ForegroundColor Cyan
 }
 
-Write-Host 'Building and starting the Appart3D API and frontend...'
-docker compose up --build -d
-if ($LASTEXITCODE -ne 0) {
-    docker compose logs --tail=80
-    throw 'Docker could not start Appart3D. Review the container logs above.'
-}
+# 3. Construire et demarrer
+Write-Host 'Construction et demarrage (quelques minutes la premiere fois)...' -ForegroundColor Cyan
+docker compose up --build -d --wait --wait-timeout 120 --remove-orphans
+if ($LASTEXITCODE -ne 0) { docker compose logs --tail=60; Fail 'Le demarrage a echoue. Le port 5173, 8000 ou 8001 est peut-etre deja pris.' }
 
-$Ready = $false
-for ($Attempt = 0; $Attempt -lt 60; $Attempt++) {
-    try {
-        $Api = Invoke-RestMethod -Uri 'http://localhost:8000/api/health' -TimeoutSec 2
-        $Web = Invoke-WebRequest -Uri 'http://localhost:5173/' -TimeoutSec 2
-        if ($Api.status -eq 'ok' -and $Web.StatusCode -eq 200) {
-            $Ready = $true
-            break
-        }
-    } catch {
-        Start-Sleep -Seconds 2
-    }
+# 4. Attendre le site
+$ready = $false
+foreach ($i in 1..60) {
+    docker compose exec -T web wget -qO /dev/null http://127.0.0.1:5173/api/health *> $null
+    if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+    Start-Sleep -Seconds 1
 }
+if (-not $ready) { docker compose logs --tail=60; Fail 'Le site ne repond pas. Les journaux ci-dessus indiquent pourquoi.' }
 
-if (-not $Ready) {
-    docker compose logs --tail=80
-    throw 'Appart3D did not become ready. Review the container logs above.'
-}
-
-Write-Host ''
-Write-Host 'Appart3D is ready: http://localhost:5173' -ForegroundColor Green
-Write-Host 'API documentation: http://localhost:8000/docs'
-Write-Host 'Stop the services with: docker compose down'
+Write-Host 'Appart 3D est pret : http://localhost:5173' -ForegroundColor Green
+Write-Host "  Documentation de l'API : http://localhost:8000/docs"
+Write-Host '  Back-office Django     : bouton en bas du menu Administration'
+if (-not (Select-String -Path .env -Pattern '^SMTP_HOST=.+' -Quiet)) { Write-Host "  Sans SMTP dans .env, le code de connexion s'affiche a l'ecran." }
+Write-Host '  Arreter : powershell -ExecutionPolicy Bypass -File start.ps1 stop'
 Start-Process 'http://localhost:5173'
